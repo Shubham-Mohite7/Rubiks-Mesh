@@ -5,6 +5,7 @@ import createRenderer from "./components/renderer";
 import {Cube} from "./core/cube";
 import Control, {MouseControl, TouchControl} from "./core/control";
 import {Timer} from "./core/timer";
+import {DEFAULT_ORDER, getSafeLocalStorage, loadSelectedOrder, parseOrder, saveSelectedOrder} from "./core/orderPreference";
 
 const setSize = (container: Element, camera: PerspectiveCamera, renderer: WebGLRenderer) => {
     // Set the camera's aspect ratio
@@ -48,20 +49,31 @@ class Rubiks {
             this.render();
         });
         setSize(container, this.camera, this.renderer);
-        this.setOrder(3);
+        const initialOrder = loadSelectedOrder(getSafeLocalStorage()) ?? DEFAULT_ORDER;
+        this.setOrder(initialOrder);
 
         this.startAnimation();
     }
 
+    public get order(): number {
+        return this.cube ? this.cube.order : DEFAULT_ORDER;
+    }
+
     public setOrder(order: number) {
+        const validOrder = parseOrder(order);
+        const resolvedOrder = validOrder ?? DEFAULT_ORDER;
+
         this.scene.remove(...this.scene.children);
         if (this._controls.length > 0) {
             this._controls.forEach((control) => control.dispose());
         }
 
-        const cube = new Cube(order);
+        const cube = new Cube(resolvedOrder);
         this.scene.add(cube);
         this.cube = cube;
+        if (validOrder !== null) {
+            saveSelectedOrder(getSafeLocalStorage(), validOrder);
+        }
         this.render();
 
         const winW = this.renderer.domElement.clientWidth;
