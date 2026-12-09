@@ -10,12 +10,15 @@ window.onload = () => {
     
     if (container) {
         const rubiks = new Rubiks(container);
+        if (orderChangeEle) {
+            orderChangeEle.value = String(rubiks.order);
 
-        orderChangeEle.addEventListener("change", (event) => {
-            const value = (event.target! as HTMLSelectElement).value;
+            orderChangeEle.addEventListener("change", (event) => {
+                const value = (event.target! as HTMLSelectElement).value;
 
-            rubiks.setOrder(parseInt(value));
-        })
+                rubiks.setOrder(parseInt(value, 10));
+            });
+        }
 
         disorderEle.addEventListener("click", () => {
             rubiks.disorder();
