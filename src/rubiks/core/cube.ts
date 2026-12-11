@@ -2,23 +2,20 @@ import {Camera, Color, Group, Matrix4, Vector2, Vector3} from "three";
 import {setFinish} from "./statusbar";
 import {getAngleBetweenTwoVector2, equalDirection} from "../util/math";
 import {ndcToScreen} from "../util/transform";
-import CubeData, {CubeElement} from "./cubeData";
+import CubeData from "./cubeData";
 import CubeState, {RotateDirection} from "./cubeState";
 import {createSquare, SquareMesh} from "./square";
-
-/**
- * Get the position of the square shifted inward by 0.5 square size
- */
-const getTemPos = (square: SquareMesh, squareSize: number) => {
-    const moveVect = square.element.normal.clone().normalize().multiplyScalar(-0.5 * squareSize);
-    const pos = square.element.pos.clone();
-
-    return pos.add(moveVect);
-};
+import {generateScrambleMoves, getLayerCoordinate, getTemPos} from "./scramble";
 
 export class Cube extends Group {
     private data: CubeData;
+    private scrambleState?: CubeState;
     public state!: CubeState;
+
+    public get isScrambling() {
+        return this.scrambleState === this.state;
+    }
+
     public get squares() {
         return this.children as SquareMesh[];
     }
@@ -76,7 +73,7 @@ export class Cube extends Group {
      * @param winSize Window size
      */
     public rotateOnePlane(mousePrePos: Vector2, mouseCurPos: Vector2, controlSquare: SquareMesh, camera: Camera, winSize: {w: number; h: number}) {
-        if (mouseCurPos.distanceTo(mousePrePos) < 5) {
+        if (this.isScrambling || mouseCurPos.distanceTo(mousePrePos) < 5) {
             return;
         }
 
@@ -177,17 +174,8 @@ export class Cube extends Group {
             const rotateDirLocal = rotateDir.endSquare.element.pos.clone().sub(rotateDir.startSquare.element.pos).normalize();
             const rotateAxisLocal = squareNormal.clone().cross(rotateDirLocal).normalize(); // Rotation axis
 
-            // Rotating squares: the vector from controlSquare position to the position of the square to be rotated is perpendicular to the rotation axis; this characteristic can be used to filter out all squares to be rotated
-            const rotateSquares: SquareMesh[] = [];
-            const controlTemPos = getTemPos(controlSquare, this.data.elementSize);
-
-            for (let i = 0; i < this.squares.length; i++) {
-                const squareTemPos = getTemPos(this.squares[i], this.data.elementSize);
-                const squareVec = controlTemPos.clone().sub(squareTemPos);
-                if (squareVec.dot(rotateAxisLocal) === 0) {
-                    rotateSquares.push(this.squares[i]);
-                }
-            }
+            const layerCoordinate = getTemPos(controlSquare.element, this.squareSize).dot(rotateAxisLocal);
+            const rotateSquares = this.getLayerSquares(rotateAxisLocal, layerCoordinate);
 
             this.state.setRotating(controlSquare, rotateSquares, rotateDir, rotateAxisLocal);
         }
@@ -214,53 +202,54 @@ export class Cube extends Group {
         }
     }
 
+    private getLayerSquares(axis: Vector3, coordinate: number) {
+        return this.squares.filter((square) => getTemPos(square.element, this.squareSize).dot(axis) === coordinate);
+    }
+
     /**
      * Update cube state after rotation
      */
     public getAfterRotateAnimation() {
-        const needRotateAnglePI = this.getNeededRotateAngle();
-        const rotateSpeed = Math.PI * 0.5 / 500; // 1 second to rotate 90 degrees
-        let rotatedAngle = 0;
-        let lastTick: number;
-        let rotateTick = (tick: number): boolean => {
-            if (!lastTick) {
-                lastTick = tick;
-            }
-            const time = tick - lastTick;
-            lastTick = tick;
-            if (rotatedAngle < Math.abs(needRotateAnglePI)) {
-                let curAngle = time * rotateSpeed
-                if (rotatedAngle + curAngle > Math.abs(needRotateAnglePI)) {
-                    curAngle = Math.abs(needRotateAnglePI) - rotatedAngle;
-                }
-                rotatedAngle += curAngle;
-                curAngle = needRotateAnglePI > 0 ? curAngle : -curAngle;
+        return this.getRotationAnimation(this.getNeededRotateAngle(), 500);
+    }
 
-                const rotateMat = new Matrix4();
-                rotateMat.makeRotationAxis(this.state.rotateAxisLocal!, curAngle);
-                for (let i = 0; i < this.state.activeSquares.length; i++) {
-                    this.state.activeSquares[i].applyMatrix4(rotateMat);
-                    this.state.activeSquares[i].updateMatrix();
-                }
-                return true;
-            } else {
-                this.updateStateAfterRotate();
-                this.data.saveDataToLocal();
+    private getRotationAnimation(angle: number, quarterTurnMs: number) {
+        const state = this.state;
+        const rotateSpeed = Math.PI * 0.5 / quarterTurnMs;
+        const turnAngle = Math.abs(angle);
+        let rotatedAngle = 0;
+        let lastTick: number | undefined;
+
+        return (tick: number): boolean => {
+            if (this.state !== state) {
                 return false;
             }
-        }
 
-        return rotateTick;
+            const time = tick - (lastTick ?? tick);
+            lastTick = tick;
+            if (rotatedAngle < turnAngle) {
+                const step = Math.min(time * rotateSpeed, turnAngle - rotatedAngle);
+                rotatedAngle += step;
+
+                const rotateMat = new Matrix4().makeRotationAxis(state.rotateAxisLocal!, step * Math.sign(angle));
+                for (const square of state.activeSquares) {
+                    square.applyMatrix4(rotateMat);
+                    square.updateMatrix();
+                }
+                return true;
+            }
+
+            state.rotateAnglePI += angle;
+            this.updateStateAfterRotate();
+            this.data.saveDataToLocal();
+            return false;
+        };
     }
 
     /**
      * Update state after rotation
      */
     private updateStateAfterRotate() {
-        // Rotate to correct position; sometimes the rotation is not a multiple of 90 degrees, need to correct to a multiple of 90 degrees
-        const needRotateAnglePI = this.getNeededRotateAngle();
-        this.state.rotateAnglePI += needRotateAnglePI;
-
         // Update data: CubeElement state, normal vectors, positions, etc. have changed after rotation
         const angleRelative360PI = this.state.rotateAnglePI % (Math.PI * 2);
         // const timesOfRight = angleRelative360PI / rightAnglePI; // How many 90 degrees the rotation angle is equivalent to
@@ -354,7 +343,54 @@ export class Cube extends Group {
      * Scramble
      */
     public disorder() {
+        if (this.state.inRotation || this.isScrambling) {
+            return;
+        }
 
+        const state = this.state;
+        const parent = this.parent;
+        const moves = generateScrambleMoves(this.order, this.order * 4);
+        let nextMove = 0;
+        this.scrambleState = state;
+
+        const startNextTurn = () => {
+            const move = moves[nextMove++];
+            if (!move) {
+                this.scrambleState = undefined;
+                return;
+            }
+
+            const axis = new Vector3().setComponent(move.axis, 1);
+            const coordinate = getLayerCoordinate(this.order, move.layer, this.squareSize);
+            const squares = this.getLayerSquares(axis, coordinate);
+            state.setRotating(squares[0], squares, undefined, axis);
+
+            const animate = this.getRotationAnimation(move.direction * Math.PI / 2, 100);
+            const tick = (time: number) => {
+                if (this.scrambleState !== state) {
+                    return;
+                }
+                if (this.state !== state || this.parent !== parent) {
+                    this.scrambleState = undefined;
+                    return;
+                }
+
+                try {
+                    if (animate(time)) {
+                        requestAnimationFrame(tick);
+                    } else {
+                        setFinish(this.finish);
+                        startNextTurn();
+                    }
+                } catch (error) {
+                    this.scrambleState = undefined;
+                    throw error;
+                }
+            };
+            requestAnimationFrame(tick);
+        };
+
+        startNextTurn();
     }
 
     public restore() {
