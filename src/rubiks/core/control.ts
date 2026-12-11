@@ -1,8 +1,50 @@
-import {Camera, Matrix4, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer} from "three";
+import {Camera, Matrix4, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer} from "three";
 import {Cube} from "./cube";
 import {rotateAroundWorldAxis, ndcToScreen} from "../util/transform";
 import {SquareMesh} from "./square";
 import {setFinish} from "./statusbar";
+
+const VIEW_STEP = Math.PI / 12;
+
+export const bindKeyboardView = (
+    canvas: HTMLCanvasElement,
+    getCube: () => Object3D | undefined,
+    render: () => void,
+) => {
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", "Rubik's cube view. Use the arrow keys to rotate the view.");
+
+    canvas.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+            return;
+        }
+
+        const cube = getCube();
+        if (!cube) {
+            return;
+        }
+
+        switch (event.key) {
+            case "ArrowLeft":
+                cube.rotateOnWorldAxis(new Vector3(0, -1, 0), VIEW_STEP);
+                break;
+            case "ArrowRight":
+                cube.rotateOnWorldAxis(new Vector3(0, 1, 0), VIEW_STEP);
+                break;
+            case "ArrowUp":
+                cube.rotateOnWorldAxis(new Vector3(-1, 0, 0), VIEW_STEP);
+                break;
+            case "ArrowDown":
+                cube.rotateOnWorldAxis(new Vector3(1, 0, 0), VIEW_STEP);
+                break;
+            default:
+                return;
+        }
+
+        event.preventDefault();
+        render();
+    });
+};
 
 let spanEle: HTMLSpanElement;
 
