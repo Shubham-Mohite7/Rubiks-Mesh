@@ -97,7 +97,7 @@ class Rubiks {
      */
     public disorder() {
         if (this.cube) {
-
+            this.cube.disorder();
         }
     }
 

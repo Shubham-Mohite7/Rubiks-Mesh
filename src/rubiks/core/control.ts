@@ -126,7 +126,7 @@ abstract class Control {
 
     protected operateEnd() {
         if (this.lastOperateUnfinish === false) {
-            if (this._square) {
+            if (this._square && this.cube.state.inRotation && !this.cube.isScrambling) {
                 const rotateAnimation = this.cube.getAfterRotateAnimation();
                 this.lastOperateUnfinish = true;
                 const animation = (time: number) => {
