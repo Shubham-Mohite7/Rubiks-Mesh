@@ -3,7 +3,7 @@ import createCamera from "./components/camera";
 import createScene from "./components/scene";
 import createRenderer from "./components/renderer";
 import {Cube} from "./core/cube";
-import Control, {MouseControl, TouchControl} from "./core/control";
+import Control, {bindKeyboardView, MouseControl, TouchControl} from "./core/control";
 import {Timer} from "./core/timer";
 import {DEFAULT_ORDER, getSafeLocalStorage, loadSelectedOrder, parseOrder, saveSelectedOrder} from "./core/orderPreference";
 
@@ -38,6 +38,7 @@ class Rubiks {
         this.createParticles();
         this.renderer = createRenderer();
         container.appendChild(this.renderer.domElement);
+        bindKeyboardView(this.renderer.domElement, () => this.cube, () => this.render());
 
         // Initialize timer (5 minutes = 300 seconds)
         this.timer = new Timer(300);

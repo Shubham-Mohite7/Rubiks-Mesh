@@ -74,6 +74,7 @@ npm run build
 
 - **Mouse**: Click and drag to rotate cube faces
 - **Touch**: Swipe gestures for mobile devices
+- **Keyboard**: Press Tab to focus the cube view, then use the arrow keys to rotate the whole view without moving any pieces. Press Tab again to move to the order selector.
 - **Scroll**: Zoom in/out (if supported)
 
 ## Project Structure
